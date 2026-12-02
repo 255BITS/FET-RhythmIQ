@@ -1,6 +1,7 @@
 from quart import Quart, render_template, jsonify, request, session, jsonify
 from models import Song, UserFavorite, init_db, get_db_pool
 from auth_routes import auth_bp
+from session_config import load_app_secret
 import asyncio
 import httpx
 import os
@@ -17,11 +18,7 @@ sys.path.insert(0, os.path.abspath("../common"))
 from stations import get_random_station, STATIONS
 
 ENV = os.getenv("ENV", "dev")
-APP_SECRET = os.getenv("APP_SECRET")
-if ENV in {"dev", "test"}:
-    APP_SECRET = APP_SECRET or "development-only"
-elif not APP_SECRET or not APP_SECRET.strip() or len(APP_SECRET.encode("utf-8")) < 32:
-    raise RuntimeError("Configure APP_SECRET with at least 32 bytes before starting the web service")
+APP_SECRET = load_app_secret(ENV)
 
 if ENV == "production":
     sentry_sdk.init("https://756882d884764bf4b59139e5f29b1e94@errors.255labs.xyz/2")
