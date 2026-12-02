@@ -26,9 +26,6 @@ WORKDIR /app
 COPY app/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Install Uvicorn (if it's not already in your requirements.txt)
-RUN pip install uvicorn
-
 # Copy the rest of the application code
 COPY app/ . 
 COPY common /common
