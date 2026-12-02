@@ -65,3 +65,5 @@ Make sure to have Python 3.7+ and PostgreSQL installed on your system before run
 ## Credits
 
 This project was created with [appcannon](https://github.com/255BITS/appcannon), a tool from 255labs.
+
+Production requires a randomly generated `APP_SECRET` of at least 32 bytes in the web service environment. Keep the same key across workers and restarts. Rotating it signs existing users out.

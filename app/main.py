@@ -17,6 +17,12 @@ sys.path.insert(0, os.path.abspath("../common"))
 from stations import get_random_station, STATIONS
 
 ENV = os.getenv("ENV", "dev")
+APP_SECRET = os.getenv("APP_SECRET")
+if ENV in {"dev", "test"}:
+    APP_SECRET = APP_SECRET or "development-only"
+elif not APP_SECRET or not APP_SECRET.strip() or len(APP_SECRET.encode("utf-8")) < 32:
+    raise RuntimeError("Configure APP_SECRET with at least 32 bytes before starting the web service")
+
 if ENV == "production":
     sentry_sdk.init("https://756882d884764bf4b59139e5f29b1e94@errors.255labs.xyz/2")
 
@@ -32,7 +38,6 @@ app = Quart(__name__)
 
 DATABASE_URL=os.getenv("DATABASE_URL", "postgresql://rhythmiq:rhythmiq@localhost:5432/rhythmiq")
 AGENT_HOST = os.getenv("AGENT_HOST", "http://localhost:8258")
-APP_SECRET = os.getenv("APP_SECRET", "tempsecret123")
 
 @app.before_serving
 async def setup():
