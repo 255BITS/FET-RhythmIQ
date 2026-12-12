@@ -17,6 +17,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12.16"
+      - name: Build the pinned agent wheel
+        if: matrix.component == 'agent'
+        run: |
+          python -m pip install -r agent/build-requirements.txt
+          python agent/build_pynacl.py "$RUNNER_TEMP/wheels"
+          echo "PIP_FIND_LINKS=$RUNNER_TEMP/wheels" >> "$GITHUB_ENV"
       - run: python -m pip install -r ${{ matrix.component }}/requirements.txt
       - run: python -m pip check
       - run: python tests/test_${{ matrix.component }}_dependencies.py
@@ -29,6 +35,11 @@ jobs:
         with:
           python-version: "3.12.16"
       # The host deployment installs both services into the same virtualenv.
+      - name: Build the pinned agent wheel
+        run: |
+          python -m pip install -r agent/build-requirements.txt
+          python agent/build_pynacl.py "$RUNNER_TEMP/wheels"
+          echo "PIP_FIND_LINKS=$RUNNER_TEMP/wheels" >> "$GITHUB_ENV"
       - run: python -m pip install -r app/requirements.txt -r agent/requirements.txt
       - run: python -m pip check
       - run: python tests/test_app_dependencies.py
