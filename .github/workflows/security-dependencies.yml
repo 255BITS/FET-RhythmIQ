@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12.15"
+          python-version: "3.12.16"
       - run: python -m pip install -r ${{ matrix.component }}/requirements.txt
       - run: python -m pip check
       - run: python tests/test_${{ matrix.component }}_dependencies.py
@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12.15"
+          python-version: "3.12.16"
       # The host deployment installs both services into the same virtualenv.
       - run: python -m pip install -r app/requirements.txt -r agent/requirements.txt
       - run: python -m pip check
