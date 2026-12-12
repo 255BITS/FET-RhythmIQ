@@ -2,6 +2,7 @@
 
 import asyncio
 import importlib.util
+from importlib.metadata import version
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -13,6 +14,15 @@ from uagents.network import AlmanacContract
 
 
 class AgentDependenciesTest(unittest.IsolatedAsyncioTestCase):
+    def test_cosmpy_uses_patched_sodium(self):
+        import nacl
+        from nacl.signing import SigningKey
+
+        self.assertEqual(version("PyNaCl"), "1.6.0+libsodium.20251231")
+        self.assertEqual(nacl.__version__, version("PyNaCl"))
+        key = SigningKey.generate()
+        self.assertEqual(key.verify_key.verify(key.sign(b"offline")), b"offline")
+
     @classmethod
     def setUpClass(cls):
         directory = Path(__file__).resolve().parents[1] / "agent"
