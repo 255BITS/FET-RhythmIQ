@@ -170,7 +170,7 @@ async def song_generation_available():
 async def update_queue():
     try:
         current_song = await Song.get(request.args.get("currentSongId", ""))
-    except ValueError:  # missing, not a number, or too large for the id column
+    except ValueError:  # missing or not a number
         return jsonify({"error": "currentSongId must be a song id"}), 400
     if not current_song:
         return jsonify({"error": "Song not found"}), 404
