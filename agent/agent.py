@@ -1,8 +1,10 @@
 from uagents import Agent, Bureau, Context, Model, Protocol
-from singer import generate_song
+from singer import generate_song, GPT_PROVIDER, NANOGPT_API_KEY
 from dotenv import load_dotenv
+import logging
 import os
 import json
+import sys
 import time
 import requests
 import sentry_sdk
@@ -13,6 +15,10 @@ if ENV == "production":
 
 load_dotenv()
 
+# Python buffers piped stdout in blocks, so under systemd the provider errors
+# printed by the singer reached the journal up to an hour late.
+sys.stdout.reconfigure(line_buffering=True)
+
 lyricist_seed = os.getenv("FET_LYRICIST_SEED", "RhythmIQ Lyricist seed phrase")
 mailbox_key = os.getenv("FET_LYRICIST_MAILBOX", "RhythmIQ Lyricist mail")
 # Create a single agent - RhythmIQ Lyricist
@@ -21,6 +27,13 @@ lyricist = Agent(name="RhythmIQ Lyricist", seed=lyricist_seed)#, mailbox=f"{mail
 fox_api_key = os.getenv("FOX_API_KEY")
 singer_seed = os.getenv("FET_SINGER_SEED", "RhythmIQ Singer seed phrase")
 singer = Agent(name="RhythmIQ Singer", seed=singer_seed)
+
+def missing_generation_settings():
+    """Names of the unset provider keys without which no song can be completed."""
+    required = {"FOX_API_KEY": fox_api_key}
+    if GPT_PROVIDER == "nanogpt":
+        required["NANOGPT_API_KEY"] = NANOGPT_API_KEY
+    return sorted(name for name, value in required.items() if not value)
 
 class EmptyRequest(Model):
     pass
@@ -39,6 +52,9 @@ class WriteSongRequest(Model):
     artist_name: str
     model_name: str
     station: str
+
+class GenerationStatus(Model):
+    available: bool
 
 class WriteSongResponse(Model):
     title: str
@@ -96,6 +112,8 @@ async def handle_post(ctx: Context, req: WriteSongRequest) -> WriteSongResponse:
     artist = req.artist_name
     station = req.station
     song_data = generate_song(instruction, model_name, artist, station)
+    if not song_data:
+        raise RuntimeError("No song was written; the agent log has the provider error")
     return WriteSongResponse(
         title=song_data.get('title', ''),
         lyrics=song_data.get('lyrics', ''),
@@ -285,6 +303,12 @@ async def handle_heartbeat(ctx: Context) -> Response:
                 timestamp=int(time.time()),
    )
 
+# The web app asks this before it starts songs, so missing keys do not turn
+# every visit into a failed generation.
+@singer.on_rest_get("/generation_status", GenerationStatus)
+async def handle_generation_status(ctx: Context) -> GenerationStatus:
+    return GenerationStatus(available=not missing_generation_settings())
+
 # Combined endpoint that takes no arguments, runs lyricist and singer in sequence
 @singer.on_rest_post("/orchestrate", EmptyRequest, GenerateAudioResponse)
 async def handle_orchestrate_post(ctx: Context, req: EmptyRequest) -> GenerateAudioResponse:
@@ -321,4 +345,9 @@ bureau.add(lyricist)
 bureau.add(singer)
 
 if __name__ == "__main__":
+    missing = missing_generation_settings()
+    if missing:
+        logging.getLogger("rhythmiq").warning(
+            "Song generation is off: %s not set", ", ".join(missing)
+        )
     bureau.run()

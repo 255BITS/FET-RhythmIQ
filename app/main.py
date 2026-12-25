@@ -146,21 +146,46 @@ async def favorites_json():
 async def create_song():
     return await render_template('create_song.html')
 
+def songs_in_progress(songs):
+    return [s for s in songs if s.status not in ('complete', 'error', 'error singing')]
+
+def needs_new_songs(songs):
+    # Prevent duplicate generation if already processing
+    return len(songs) < 6 and not songs_in_progress(songs)
+
+async def song_generation_available():
+    """
+    Ask the agent whether it has the provider keys it needs. Without them every
+    song started here is certain to fail. Any other problem returns True, so the
+    generation attempt itself reports what is wrong.
+    """
+    try:
+        async with httpx.AsyncClient() as client:
+            response = await client.get(f"{AGENT_HOST}/generation_status", timeout=5)
+        return response.status_code != 200 or response.json()["available"]
+    except (httpx.HTTPError, ValueError, KeyError):
+        return True
+
 @app.route('/queue')
 async def update_queue():
-    current_song_id = request.args.get("currentSongId")
-    current_song = await Song.get(current_song_id)
+    try:
+        current_song = await Song.get(request.args.get("currentSongId", ""))
+    except ValueError:  # missing, not a number, or too large for the id column
+        return jsonify({"error": "currentSongId must be a song id"}), 400
+    if not current_song:
+        return jsonify({"error": "Song not found"}), 404
     songs = await Song.get_songs_after(current_song, limit=10)
-    generating_songs = [s for s in songs if s.status not in ('complete', 'error', 'error singing')]
 
-    if len(songs) < 6 and len(generating_songs) == 0:
-        # Prevent duplicate generation if already processing
-        generation_uuid = str(uuid.uuid4())
-        model_name = get_random_model_name()
-        song1 = await Song.create(name="New Song 1", station=get_random_station(), status="generating", generation_uuid=generation_uuid, model_name=model_name)
-        song2 = await Song.create(name="New Song 2", station=get_random_station(), status="generating", generation_uuid=generation_uuid, model_name=model_name)
-        asyncio.create_task(generate_song_with_agent([song1, song2]))
-    return await render_template('partials/queue.html', songs=songs, song=current_song, number_generating=len(generating_songs))
+    if needs_new_songs(songs) and await song_generation_available():
+        # Another request may have started songs while the agent was answering.
+        songs = await Song.get_songs_after(current_song, limit=10)
+        if needs_new_songs(songs):
+            generation_uuid = str(uuid.uuid4())
+            model_name = get_random_model_name()
+            song1 = await Song.create(name="New Song 1", station=get_random_station(), status="generating", generation_uuid=generation_uuid, model_name=model_name)
+            song2 = await Song.create(name="New Song 2", station=get_random_station(), status="generating", generation_uuid=generation_uuid, model_name=model_name)
+            asyncio.create_task(generate_song_with_agent([song1, song2]))
+    return await render_template('partials/queue.html', songs=songs, song=current_song, number_generating=len(songs_in_progress(songs)))
 
 @app.route('/stream_music')
 async def stream_music():
