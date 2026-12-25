@@ -1,7 +1,7 @@
 # Use an official Python runtime as a parent image
 FROM python:3.12.16-slim-trixie AS trusted
 
-# Patch trust before pip, Git, or SDK downloads (eMudhra incident, 2026-10-20).
+# Patch trust before pip or SDK downloads (eMudhra incident, 2026-10-20).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && sed -i \
@@ -33,7 +33,6 @@ WORKDIR /app
 
 # Copy the requirements file and install dependencies
 COPY agent/requirements.txt .
-RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
 RUN --mount=type=bind,from=sodium,source=/wheels,target=/wheels \
     python -m pip install --no-cache-dir --find-links=/wheels -r requirements.txt \
     && python -m pip check

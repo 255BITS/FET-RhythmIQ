@@ -32,12 +32,35 @@ class AgentDependenciesTest(unittest.IsolatedAsyncioTestCase):
         module = importlib.util.module_from_spec(spec)
 
         def contract_state(_contract, query):
+            if "access_control" in query:  # may this wallet register for free?
+                return {"has_role": False}
             assert query == {"query_contract_state": {}}, query
-            return {"contract_version": ALMANAC_CONTRACT_VERSION}
+            return {"contract_version": ALMANAC_CONTRACT_VERSION,
+                    "state": {"register_stake_amount": "0"}}
 
         with patch.object(AlmanacContract, "query_contract", contract_state):
             spec.loader.exec_module(module)
         cls.agent = module
+
+    def test_agents_stay_on_testnet(self):
+        for agent in (self.agent.lyricist, self.agent.singer):
+            self.assertTrue(agent.identifier.startswith("test-agent://"), agent.identifier)
+
+    async def test_rest_endpoints_accept_proxied_clients(self):
+        # Caddy forwards the caller's address, so the web app is not a local client.
+        async def receive():
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        for method, path, expected in (
+            ("GET", "/", 200), ("GET", "/generation_status", 200),
+            # An empty body stops these before they reach a paid provider.
+            ("POST", "/write_song", 400), ("POST", "/sing", 400), ("POST", "/orchestrate", 400),
+        ):
+            send = AsyncMock()
+            scope = {"type": "http", "method": method, "path": path,
+                     "client": ("203.0.113.10", 1234), "headers": []}
+            await self.agent.bureau._server(scope, receive, send)
+            self.assertEqual(send.call_args_list[0].args[0]["status"], expected, path)
 
     async def test_write_song_rest_and_message_models(self):
         module = self.agent
