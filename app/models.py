@@ -338,7 +338,9 @@ class UserFavorite:
 async def get_db_pool(db_url):
     global pool
     if pool is None:
-        pool = await asyncpg.create_pool(db_url)
+        # asyncpg 0.32 made min_size a permanent floor. These values keep the
+        # earlier behaviour: open 10 at startup, then let idle ones close.
+        pool = await asyncpg.create_pool(db_url, init_size=10, min_size=0)
     return pool
 
 async def init_db(pool_instance):
