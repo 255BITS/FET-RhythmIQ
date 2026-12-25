@@ -40,7 +40,8 @@ def check_error_tracking():
     assert len(events) == 1, events
     frame = events[0]["exception"]["values"][0]["stacktrace"]["frames"][-1]
     assert frame["function"] == "fail", frame
-    assert frame["vars"]["password"] == "[Filtered]", frame
+    # The SDK stores the repr of each local variable, hence the inner quotes.
+    assert frame["vars"] == {"password": "'[Filtered]'"}, frame
 
 
 def check_signing_configuration():
