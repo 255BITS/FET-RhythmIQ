@@ -4,13 +4,18 @@ from mail import send_mail
 
 auth_bp = Blueprint('auth', __name__, template_folder='templates')
 
+MISSING_CREDENTIALS = "Enter an email and a password"
+
 @auth_bp.route('/login', methods=['GET', 'POST'])
 async def login():
     if request.method == 'POST':
         data = await request.form
         email = data.get('email')
         password = data.get('password')
-        result = await auth_module.login(email, password)
+        if email and password:
+            result = await auth_module.login(email, password)
+        else:
+            result = {'error': MISSING_CREDENTIALS}
         if result and 'token' in result:
             session['token'] = result['token']
             if request.headers.get("HX-Request"):
@@ -32,6 +37,8 @@ async def signup():
         email = data.get('email')
         password = data.get('password')
         try:
+            if not email or not password:
+                raise ValueError(MISSING_CREDENTIALS)
             result = await auth_module.signup(email, password)
             await auth_module.verify(result['verification_token'])
 
@@ -42,7 +49,7 @@ async def signup():
             if request.headers.get("HX-Request"):
                 return await render_template('_auth.html')
             return redirect(url_for('auth.login'))
-        except auth_module.UserExistsError as e:
+        except ValueError as e:  # includes UserExistsError and a weak password
             error = str(e)
             if request.headers.get("HX-Request"):
                 return await render_template('_auth.html', error=error)
