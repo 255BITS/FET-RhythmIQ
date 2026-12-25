@@ -35,9 +35,12 @@ def check_error_tracking():
         fail("a real password")
     except RuntimeError:
         logging.exception("Request failed")
+        logging.error("Provider answered 500")
     finally:
         sentry_sdk.init()
-    assert len(events) == 1, events
+    assert len(events) == 2, events
+    # Without an exception there is no stack, so no local variables are sent.
+    assert "threads" not in events[1], events[1]
     frame = events[0]["exception"]["values"][0]["stacktrace"]["frames"][-1]
     assert frame["function"] == "fail", frame
     # The SDK stores the repr of each local variable, hence the inner quotes.

@@ -14,6 +14,7 @@ def init_error_tracking(dsn, **options):
     sentry_sdk.init(
         dsn,
         integrations=[LoggingIntegration(level=None, event_level=logging.ERROR)],
+        attach_stacktrace=False,
         data_collection={
             "user_info": False,
             "cookies": {"mode": "off"},
