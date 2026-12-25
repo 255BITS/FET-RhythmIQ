@@ -1,6 +1,7 @@
 """Exercise the real Quart routes with database access replaced by a fixture."""
 
 import asyncio
+import logging
 from pathlib import Path
 import sys
 import os
@@ -13,6 +14,33 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
 import main
 import models
 import pg_simple_auth.auth as auth
+import sentry_sdk
+from error_tracking import init_error_tracking
+
+
+def check_error_tracking():
+    """Logged errors are reported, and passwords in local variables are not."""
+    events = []
+
+    class Transport(sentry_sdk.Transport):
+        def capture_envelope(self, envelope):
+            if envelope.get_event():
+                events.append(envelope.get_event())
+
+    def fail(password):
+        raise RuntimeError("offline failure")
+
+    init_error_tracking("https://public@example.invalid/1", transport=Transport())
+    try:
+        fail("a real password")
+    except RuntimeError:
+        logging.exception("Request failed")
+    finally:
+        sentry_sdk.init()
+    assert len(events) == 1, events
+    frame = events[0]["exception"]["values"][0]["stacktrace"]["frames"][-1]
+    assert frame["function"] == "fail", frame
+    assert frame["vars"]["password"] == "[Filtered]", frame
 
 
 def check_signing_configuration():
@@ -127,6 +155,7 @@ async def check_credentials():
 
 
 if __name__ == "__main__":
+    check_error_tracking()
     check_signing_configuration()
     asyncio.run(check())
     asyncio.run(check_queue_song_id())

@@ -1,5 +1,7 @@
 from uagents import Agent, Bureau, Context, Model, Protocol
+from uagents.asgi import ALL_NETWORKS
 from singer import generate_song, GPT_PROVIDER, NANOGPT_API_KEY
+from error_tracking import init_error_tracking  # singer puts ../common on the path
 from dotenv import load_dotenv
 import logging
 import os
@@ -7,11 +9,10 @@ import json
 import sys
 import time
 import requests
-import sentry_sdk
 ENV = os.getenv("ENV", "dev")
 
 if ENV == "production":
-    sentry_sdk.init("https://d65669d0e41742c1a5a1c2c026732860@errors.255labs.xyz/3")
+    init_error_tracking("https://d65669d0e41742c1a5a1c2c026732860@errors.255labs.xyz/3")
 
 load_dotenv()
 
@@ -21,12 +22,18 @@ sys.stdout.reconfigure(line_buffering=True)
 
 lyricist_seed = os.getenv("FET_LYRICIST_SEED", "RhythmIQ Lyricist seed phrase")
 mailbox_key = os.getenv("FET_LYRICIST_MAILBOX", "RhythmIQ Lyricist mail")
+# uAgents defaults to mainnet, and sends usage events to Agentverse.
+agent_options = {"network": "testnet", "report_events": False}
 # Create a single agent - RhythmIQ Lyricist
-lyricist = Agent(name="RhythmIQ Lyricist", seed=lyricist_seed)#, mailbox=f"{mailbox_key}@https://agentverse.ai")
+lyricist = Agent(name="RhythmIQ Lyricist", seed=lyricist_seed, **agent_options)#, mailbox=f"{mailbox_key}@https://agentverse.ai")
 
 fox_api_key = os.getenv("FOX_API_KEY")
 singer_seed = os.getenv("FET_SINGER_SEED", "RhythmIQ Singer seed phrase")
-singer = Agent(name="RhythmIQ Singer", seed=singer_seed)
+singer = Agent(name="RhythmIQ Singer", seed=singer_seed, **agent_options)
+
+# uAgents only answers REST calls from this machine unless told otherwise. The
+# web app calls through the public hostname, so its requests look external.
+rest_access = {"allowed_networks": ALL_NETWORKS}
 
 def missing_generation_settings():
     """Names of the unset provider keys without which no song can be completed."""
@@ -104,7 +111,7 @@ async def handle_song_request(ctx: Context, sender: str, msg: WriteSongRequest):
 lyricist.include(proto)
 
 
-@lyricist.on_rest_post("/write_song", WriteSongRequest, WriteSongResponse)
+@lyricist.on_rest_post("/write_song", WriteSongRequest, WriteSongResponse, **rest_access)
 async def handle_post(ctx: Context, req: WriteSongRequest) -> WriteSongResponse:
     ctx.logger.info("Writing song")
     instruction = req.instruction
@@ -204,7 +211,7 @@ def poll_until_complete(song_ids):
         else:
             raise Exception("Failed to poll for audio.")
 
-@singer.on_rest_post("/sing", GenerateAudioRequest, GenerateAudioResponse)
+@singer.on_rest_post("/sing", GenerateAudioRequest, GenerateAudioResponse, **rest_access)
 async def handle_sing_post(ctx: Context, req: GenerateAudioRequest) -> GenerateAudioResponse:
     ctx.logger.info(f"Received /sing POST request with data: {req}")
     # Use the song data from the request
@@ -295,7 +302,7 @@ async def generate_audio_response(ctx: Context, song_data: dict) -> GenerateAudi
             image_large_url_2=""
         )
 
-@singer.on_rest_get("/", Response)
+@singer.on_rest_get("/", Response, **rest_access)
 async def handle_heartbeat(ctx: Context) -> Response:
    return Response(
                 text="OK",
@@ -305,12 +312,12 @@ async def handle_heartbeat(ctx: Context) -> Response:
 
 # The web app asks this before it starts songs, so missing keys do not turn
 # every visit into a failed generation.
-@singer.on_rest_get("/generation_status", GenerationStatus)
+@singer.on_rest_get("/generation_status", GenerationStatus, **rest_access)
 async def handle_generation_status(ctx: Context) -> GenerationStatus:
     return GenerationStatus(available=not missing_generation_settings())
 
 # Combined endpoint that takes no arguments, runs lyricist and singer in sequence
-@singer.on_rest_post("/orchestrate", EmptyRequest, GenerateAudioResponse)
+@singer.on_rest_post("/orchestrate", EmptyRequest, GenerateAudioResponse, **rest_access)
 async def handle_orchestrate_post(ctx: Context, req: EmptyRequest) -> GenerateAudioResponse:
     ctx.logger.info("Received orchestrate request")
 
@@ -340,7 +347,7 @@ singer.include(audio_proto)
 
 
 # Initialize the bureau and add the lyricist agent
-bureau = Bureau(port=8258, endpoint="https://rhythmiqagent.255labs.xyz/submit")
+bureau = Bureau(port=8258, endpoint="https://rhythmiqagent.255labs.xyz/submit", network="testnet")
 bureau.add(lyricist)
 bureau.add(singer)
 

@@ -12,16 +12,16 @@ import sys # noqa
 from datetime import timedelta
 import pg_simple_auth
 from model_selector import get_random_model_name
-import sentry_sdk
 
 sys.path.insert(0, os.path.abspath("../common"))
 from stations import get_random_station, STATIONS
+from error_tracking import init_error_tracking
 
 ENV = os.getenv("ENV", "dev")
 APP_SECRET = load_app_secret(ENV)
 
 if ENV == "production":
-    sentry_sdk.init("https://756882d884764bf4b59139e5f29b1e94@errors.255labs.xyz/2")
+    init_error_tracking("https://756882d884764bf4b59139e5f29b1e94@errors.255labs.xyz/2")
 
 # Configure logging
 logging.basicConfig(level=logging.DEBUG,
