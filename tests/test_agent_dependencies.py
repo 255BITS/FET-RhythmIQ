@@ -53,6 +53,31 @@ class AgentDependenciesTest(unittest.IsolatedAsyncioTestCase):
         context.send.assert_awaited_once()
         self.assertEqual(context.send.call_args.args[1].model_dump(), song)
 
+    async def test_write_song_without_a_song_names_the_failure(self):
+        module = self.agent
+        request = module.WriteSongRequest(
+            instruction="", artist_name="Test", model_name="test", station="test"
+        )
+        for song in (None, {}):
+            with patch.object(module, "generate_song", return_value=song):
+                with self.assertRaisesRegex(RuntimeError, "No song was written"):
+                    await module.handle_post(SimpleNamespace(logger=Mock()), request)
+
+    async def test_generation_status_needs_every_provider_key(self):
+        module = self.agent
+        for provider, nanogpt, fox, missing in (
+            ("nanogpt", None, None, ["FOX_API_KEY", "NANOGPT_API_KEY"]),
+            ("nanogpt", "key", "", ["FOX_API_KEY"]),
+            ("nanogpt", "key", "key", []),
+            ("local", None, "key", []),
+        ):
+            with patch.object(module, "GPT_PROVIDER", provider), patch.object(
+                module, "NANOGPT_API_KEY", nanogpt
+            ), patch.object(module, "fox_api_key", fox):
+                self.assertEqual(module.missing_generation_settings(), missing)
+                status = await module.handle_generation_status(SimpleNamespace())
+                self.assertEqual(status.available, not missing)
+
     async def test_audio_result_model_without_api_calls(self):
         module = self.agent
         song = dict(title="Test song", lyrics="Test lyrics", style="pop", negative_style="none")
