@@ -54,11 +54,19 @@ def database(**methods):
 
 async def check_queue_song_id():
     client = main.app.test_client()
-    with patch.object(models, "pool", database(fetchrow={"return_value": None})):
-        for query, status in (("", 400), ("?currentSongId=", 400),
-                              ("?currentSongId=undefined", 400), ("?currentSongId=1", 404)):
-            response = await client.get(f"/queue{query}")
-            assert response.status_code == status, (query, response.status_code)
+    # asyncpg refuses to encode an id that does not fit the integer column.
+    def fetchrow(_query, song_id):
+        if not -2**31 <= song_id < 2**31:
+            raise models.asyncpg.DataError("value out of int32 range")
+
+    with patch.object(models, "pool", database(fetchrow={"side_effect": fetchrow})):
+        for path, status in (
+            ("/queue", 400), ("/queue?currentSongId=", 400),
+            ("/queue?currentSongId=undefined", 400), ("/queue?currentSongId=1", 404),
+            ("/queue?currentSongId=2147483648", 404), ("/song/2147483648", 404),
+        ):
+            response = await client.get(path)
+            assert response.status_code == status, (path, response.status_code)
 
 
 async def check_queue_generation():
@@ -124,4 +132,3 @@ if __name__ == "__main__":
     asyncio.run(check_queue_song_id())
     asyncio.run(check_queue_generation())
     asyncio.run(check_credentials())
-

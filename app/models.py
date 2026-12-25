@@ -138,10 +138,13 @@ class Song:
 
     @classmethod
     async def get(cls, song_id):
+        song_id = int(song_id)
+        if abs(song_id) > 2**31 - 1:
+            return None  # beyond the integer id column; asyncpg would raise
         async with pool.acquire() as conn:
             row = await conn.fetchrow(
                 "SELECT * FROM songs WHERE id = $1",
-                int(song_id)
+                song_id
             )
         if row:
             return cls.from_db_record(row)
