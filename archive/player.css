@@ -1,0 +1,26 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: clamp(.65rem, 3vw, 2rem); color: var(--text-primary); }
+main { max-width: 54rem; margin: auto; }
+a { color: inherit; text-underline-offset: .2rem; }
+.player-header, nav, .options:not([hidden]) { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+.player-header { margin-bottom: 1rem; }
+.retro-title { color: #c3a3ff; font: bold 1.45rem monospace; text-decoration: none; }
+nav, small { font-size: .88rem; color: #c0c3d1; }
+h1, .track-info, ol a { overflow-wrap: anywhere; }
+h1 { font-size: 1.25rem; margin: 1rem 0; }
+.now-playing { padding: 0 0 .75rem; margin-bottom: 1rem; }
+audio { display: block; width: calc(100% - 1.5rem); margin: auto; }
+button, input { min-width: 0; font: inherit; border: 1px solid #535568; border-radius: .6rem;
+  padding: .55rem .85rem; background: var(--bg-dark); color: inherit; }
+button { cursor: pointer; }
+input { flex: 1 1 14rem; }
+ol { list-style: none; padding: 0; margin: 1rem 0 0; overflow-y: auto; max-height: 48vh; }
+li:not([hidden]) { display: flex; align-items: center; gap: .8rem; border-top: 1px solid var(--border-color); }
+ol a { flex: 1; padding: .8rem .25rem; text-decoration: none; }
+li small { max-width: 40%; }
+button:hover, a:hover, [aria-current] { color: #c6a3ff; text-decoration: underline; }
+@media (max-width: 500px) {
+  .retro-player-container { padding: .85rem; }
+  nav, .options:not([hidden]) { gap: .6rem; }
+}
